@@ -180,7 +180,7 @@ func RunAndParse(useCache bool, key string, cmd string, parser func(io.Reader) P
 	var wg sync.WaitGroup
 
 	if useCache {
-		if val, ok := fromCache(cmd); ok {
+		if val, ok := fromCache(key); ok {
 			return val, true
 		}
 	}
@@ -189,7 +189,7 @@ func RunAndParse(useCache bool, key string, cmd string, parser func(io.Reader) P
 	if queueGroup, queueLoaded := RunQueue.LoadOrStore(cmd, &wg); queueLoaded {
 		(*queueGroup.(*sync.WaitGroup)).Wait()
 
-		if val, ok := fromCache(cmd); ok {
+		if val, ok := fromCache(key); ok {
 			return val, true
 		} else {
 			// TODO BirdError should also be signaled somehow
@@ -197,17 +197,20 @@ func RunAndParse(useCache bool, key string, cmd string, parser func(io.Reader) P
 		}
 	}
 
-	if !checkRateLimit() {
-		wg.Done()
+	// Always remove the command and release waiters, even if parsing or
+	// updating the cache panics. Only the owner of this queue entry cleans it up.
+	defer func() {
 		RunQueue.Delete(cmd)
+		wg.Done()
+	}()
+
+	if !checkRateLimit() {
 		return NilParse, false
 	}
 
 	out, err := Run(cmd)
 	if err != nil {
 		// ignore errors for now
-		wg.Done()
-		RunQueue.Delete(cmd)
 		return BirdError, false
 	}
 
@@ -217,10 +220,7 @@ func RunAndParse(useCache bool, key string, cmd string, parser func(io.Reader) P
 		updateCache(&parsed)
 	}
 
-	toCache(cmd, parsed)
-
-	wg.Done()
-	RunQueue.Delete(cmd)
+	toCache(key, parsed)
 
 	return parsed, false
 }
@@ -439,7 +439,7 @@ func PipeRoutesFilteredProtocol(
 	fmt.Println("CMD:", cmd)
 	return RunAndParse(
 		useCache,
-		GetCacheKey("PipeRoutesFiltered", table, pipe),
+		GetCacheKey("PipeRoutesFilteredProtocol", table, pipe, protocol),
 		cmd,
 		parseRoutes,
 		nil)
