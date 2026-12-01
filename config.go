@@ -58,6 +58,10 @@ func LoadConfigs(configFiles []string) (*Config, error) {
 		confError = fmt.Errorf("Could not load any config file")
 	}
 
+	if warning := config.Ratelimit.ApplyDeprecatedMax(); warning != "" {
+		log.Println(warning)
+	}
+
 	return config, confError
 }
 
