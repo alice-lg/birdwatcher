@@ -722,6 +722,17 @@ func parseProtocolStringValuesRx(line string, state *ProtocolParserState) bool {
 	}
 
 	key := treatKey(groups[1])
+	if key == "state" && state.channel != "" {
+		// A "State:" line inside a channel block describes the
+		// channel, not the protocol. Keep it on the channel so it
+		// does not overwrite the protocol state set by the header,
+		// e.g. when an IPv4 channel is DOWN because the peer did
+		// not negotiate it while the session is Established.
+		if channel, ok := state.result["channels"].(Parsed)[state.channel].(Parsed); ok {
+			channel[key] = groups[2]
+			return true
+		}
+	}
 	state.result[key] = groups[2]
 	return true
 }

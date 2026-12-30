@@ -133,6 +133,39 @@ func TestParseProtocolBgp(t *testing.T) {
 	fmt.Println(protocols)
 }
 
+func TestParseProtocolBgpDualChannel(t *testing.T) {
+	f, err := openFile("protocols_bgp_dualchannel.sample")
+	if err != nil {
+		t.Error(err)
+	}
+	defer f.Close()
+
+	p := parseProtocols(f)
+	protocols := p["protocols"].(Parsed)
+
+	proto, ok := protocols["peer1"].(Parsed)
+	if !ok {
+		t.Fatalf("Expected protocol peer1, found: %v", protocols)
+	}
+
+	// The protocol state comes from the header line and must not be
+	// overwritten by the State line of a channel block.
+	if proto["state"] != "up" {
+		t.Errorf("Expected protocol state up, found: %v", proto["state"])
+	}
+
+	channels, ok := proto["channels"].(Parsed)
+	if !ok {
+		t.Fatalf("Expected channels, found: %v", proto["channels"])
+	}
+	if state := channels["ipv6"].(Parsed)["state"]; state != "UP" {
+		t.Errorf("Expected ipv6 channel state UP, found: %v", state)
+	}
+	if state := channels["ipv4"].(Parsed)["state"]; state != "DOWN" {
+		t.Errorf("Expected ipv4 channel state DOWN, found: %v", state)
+	}
+}
+
 func TestParseProtocolShort(t *testing.T) {
 	f, err := openFile("protocols_short.sample")
 	if err != nil {
